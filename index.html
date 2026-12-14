@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DactyloPro - Jeu de Dactylographie</title>
+    <!-- Importation de Tailwind CSS pour un design moderne et responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Police Inter et JetBrains Mono pour un affichage net du texte à taper -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #11111b;
+            color: #cdd6f4;
+            user-select: none;
+        }
+        .font-mono-typing {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Style des touches du clavier virtuel */
+        .key-cap {
+            background-color: #313244;
+            color: #cdd6f4;
+            box-shadow: 0 4px 0 #181825;
+            transition: transform 0.06s ease, background-color 0.08s ease, box-shadow 0.06s ease;
+        }
+        /* Effet d'enfoncement lorsqu'une touche est pressée */
+        .key-cap.key-active {
+            background-color: #89b4fa;
+            color: #11111b;
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 #181825;
+        }
+        /* Effet rouge si l'utilisateur appuie sur une mauvaise touche */
+        .key-cap.key-error {
+            background-color: #f38ba8;
+            color: #11111b;
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 #181825;
+        }
+        /* Surbrillance légère de la prochaine touche à taper (aide visuelle) */
+        .key-cap.key-hint {
+            border: 2px solid #89b4fa;
+        }
+        /* Animation du curseur clignotant sous la lettre active */
+        @keyframes pulse-border {
+            0%, 100% { border-color: #89b4fa; }
+            50% { border-color: transparent; }
+        }
+        .char-current {
+            border-bottom: 3px solid #89b4fa;
+            background-color: rgba(137, 180, 250, 0.15);
+            border-radius: 3px;
+            animation: pulse-border 1s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-4 sm:p-6">
+
+    <!-- EN-TÊTE : Titre, niveaux de difficulté et options -->
+    <header class="w-full max-w-5xl flex flex-col gap-3 bg-[#1e1e2e] p-4 rounded-2xl border border-[#313244] shadow-lg">
+        <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-[#89b4fa] text-[#11111b] flex items-center justify-center font-bold text-xl shadow">
+                    ⌨️
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-white tracking-tight">DactyloPro</h1>
+                    <p class="text-xs text-[#a6adc8]">Entraînement solo progressif</p>
+                </div>
+            </div>
+
+            <!-- Sélecteur de mode de jeu (Paragraphe vs Contre-la-montre) -->
+            <div class="flex items-center bg-[#181825] p-1 rounded-xl border border-[#313244]">
+                <button data-mode="classic" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer bg-[#89b4fa] text-[#11111b] shadow">
+                    📄 Texte libre
+                </button>
+                <button data-mode="timed" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer text-[#a6adc8] hover:text-white">
+                    ⏱️ Contre-la-montre
+                </button>
+            </div>
+
+            <!-- Options & Actions : Mode sans ponctuation + Nouveau texte -->
+            <div class="flex flex-wrap items-center justify-center gap-2">
+                <!-- Bouton bascule (toggle) pour activer/désactiver la ponctuation -->
+                <button id="btn-no-punct" aria-pressed="false" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#313244] hover:bg-[#45475a] text-sm font-medium text-[#cdd6f4] transition-all cursor-pointer border border-[#45475a]" title="Retire les majuscules et tous les signes de ponctuation">
+                    <span id="punct-indicator" class="w-2.5 h-2.5 rounded-full bg-[#6c7086] transition-colors"></span>
+                    Sans ponctuation
+                </button>
+
+                <!-- Bouton pour changer de phrase / recommencer -->
+                <button id="btn-restart" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#313244] hover:bg-[#45475a] text-sm font-medium text-[#cdd6f4] transition-colors cursor-pointer border border-[#45475a]">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#89b4fa]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Nouveau texte
+                </button>
+            </div>
+        </div>
+
+        <!-- Barre secondaire : Niveaux de difficulté & Durée du contre-la-montre -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#313244]">
+            <!-- Sélecteur de difficulté -->
+            <div class="flex flex-wrap items-center gap-2" id="difficulty-controls">
+                <span class="text-xs text-[#a6adc8] font-medium mr-1">Niveau :</span>
+                <button data-level="facile" class="diff-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer bg-[#89b4fa] text-[#11111b] shadow-md">
+                    Facile
+                </button>
+                <button data-level="moyen" class="diff-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer bg-[#313244] text-[#cdd6f4] hover:bg-[#45475a]">
+                    Moyen
+                </button>
+                <button data-level="difficile" class="diff-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer bg-[#313244] text-[#cdd6f4] hover:bg-[#45475a]">
+                    Difficile
+                </button>
+            </div>
+
+            <!-- Sélecteur de durée (visible uniquement en mode Contre-la-montre) -->
+            <div id="duration-controls" class="hidden flex-wrap items-center gap-1.5">
+                <span class="text-xs text-[#cba6f7] font-semibold mr-1">Durée :</span>
+                <button data-duration="10" class="dur-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-[#313244] text-[#cdd6f4] hover:bg-[#45475a]">10s</button>
+                <button data-duration="20" class="dur-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-[#313244] text-[#cdd6f4] hover:bg-[#45475a]">20s</button>
+                <button data-duration="30" class="dur-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-[#cba6f7] text-[#11111b] shadow-md">30s</button>
+                <button data-duration="60" class="dur-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-[#313244] text-[#cdd6f4] hover:bg-[#45475a]">1m</button>
+                <button data-duration="120" class="dur-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer bg-[#313244] text-[#cdd6f4] hover:bg-[#45475a]">2m</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTENU PRINCIPAL : Statistiques, Zone de texte et Clavier -->
+    <main class="w-full max-w-5xl flex flex-col gap-5 my-4">
+
+        <!-- Tableau de bord des statistiques en temps réel -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div class="bg-[#1e1e2e] p-4 rounded-2xl border border-[#313244] flex flex-col items-center justify-center shadow">
+                <span class="text-xs uppercase tracking-wider text-[#a6adc8] font-semibold">Vitesse</span>
+                <div class="text-2xl sm:text-3xl font-bold text-[#89b4fa] mt-1">
+                    <span id="stat-wpm">0</span> <span class="text-sm font-normal text-[#a6adc8]">MPM</span>
+                </div>
+            </div>
+
+            <div class="bg-[#1e1e2e] p-4 rounded-2xl border border-[#313244] flex flex-col items-center justify-center shadow">
+                <span class="text-xs uppercase tracking-wider text-[#a6adc8] font-semibold">Réussite</span>
+                <div class="text-2xl sm:text-3xl font-bold text-[#a6e3a1] mt-1">
+                    <span id="stat-accuracy">100</span><span class="text-lg">%</span>
+                </div>
+            </div>
+
+            <div class="bg-[#1e1e2e] p-4 rounded-2xl border border-[#313244] flex flex-col items-center justify-center shadow">
+                <span class="text-xs uppercase tracking-wider text-[#a6adc8] font-semibold">Points</span>
+                <div class="text-2xl sm:text-3xl font-bold text-[#f9e2af] mt-1" id="stat-points">
+                    0
+                </div>
+            </div>
+
+            <div class="bg-[#1e1e2e] p-4 rounded-2xl border border-[#313244] flex flex-col items-center justify-center shadow">
+                <span id="stat-time-label" class="text-xs uppercase tracking-wider text-[#a6adc8] font-semibold">Chrono</span>
+                <div id="stat-time-container" class="text-2xl sm:text-3xl font-bold text-[#cba6f7] mt-1">
+                    <span id="stat-time">0</span><span class="text-sm font-normal text-[#a6adc8]">s</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Zone d'affichage du texte modèle -->
+        <section class="relative bg-[#1e1e2e] p-6 sm:p-8 rounded-2xl border border-[#313244] shadow-xl">
+            <!-- Barre supérieure : Progression ou compteur de phrases enchaînées -->
+            <div class="flex items-center justify-between gap-4 mb-4">
+                <div class="flex-1 h-1.5 bg-[#313244] rounded-full overflow-hidden">
+                    <div id="progress-bar" class="h-full bg-gradient-to-r from-[#89b4fa] to-[#a6e3a1] transition-all duration-150" style="width: 0%"></div>
+                </div>
+                <!-- Badge de série de phrases (affiché en mode contre-la-montre) -->
+                <div id="streak-badge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full bg-[#f9e2af]/15 border border-[#f9e2af]/40 text-[#f9e2af] text-xs font-bold shrink-0">
+                    🔥 <span id="phrases-completed">0</span> phrase(s) réussie(s)
+                </div>
+            </div>
+
+            <!-- Conteneur où chaque lettre est générée sous forme de <span> -->
+            <div id="text-display" class="font-mono-typing text-lg sm:text-xl leading-relaxed tracking-wide break-words min-h-[120px] flex flex-wrap content-start">
+                <!-- Rempli dynamiquement par JavaScript -->
+            </div>
+
+            <!-- Aperçu de la phrase suivante en mode contre-la-montre -->
+            <div id="next-phrase-preview" class="hidden mt-4 pt-3 border-t border-[#313244]/70 text-xs sm:text-sm font-mono-typing text-[#6c7086] truncate">
+                Suivante : <span id="next-phrase-text" class="text-[#a6adc8]"></span>
+            </div>
+
+            <!-- Champ invisible pour permettre la saisie sur mobile/tablette si l'utilisateur touche la zone -->
+            <input type="text" id="mobile-input" class="opacity-0 absolute inset-0 w-full h-full cursor-text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Zone de saisie clavier">
+
+            <div class="mt-4 flex items-center justify-between text-xs text-[#a6adc8]">
+                <span id="status-hint">Commencez à taper sur votre clavier pour démarrer le chronomètre...</span>
+                <span id="char-counter">0 / 0 caractères</span>
+            </div>
+        </section>
+
+        <!-- Clavier virtuel interactif AZERTY -->
+        <section class="bg-[#1e1e2e] p-3 sm:p-5 rounded-2xl border border-[#313244] shadow-lg overflow-x-auto">
+            <div class="flex items-center justify-between mb-3 px-1 gap-2">
+                <span class="text-xs font-semibold uppercase tracking-wider text-[#a6adc8]">Clavier interactif (AZERTY)</span>
+                <div class="flex items-center gap-4">
+                    <label class="flex items-center gap-2 text-xs text-[#a6adc8] cursor-pointer">
+                        <input type="checkbox" id="toggle-hints" checked class="accent-[#89b4fa] rounded cursor-pointer">
+                        Guider la prochaine touche
+                    </label>
+                    <button id="btn-toggle-kb" class="sm:hidden text-xs px-2.5 py-1 rounded-lg bg-[#313244] text-[#cdd6f4] border border-[#45475a]">
+                        Masquer
+                    </button>
+                </div>
+            </div>
+
+            <div id="virtual-keyboard" class="flex flex-col items-center gap-2 min-w-[600px]">
+                <!-- Rangée 1 : Chiffres & symboles -->
+                <div class="flex gap-1.5 w-full justify-center">
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="1"><span>1</span><span class="text-[10px] text-[#a6adc8]">&amp;</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="2"><span>2</span><span class="text-[10px] text-[#a6adc8]">é</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="3"><span>3</span><span class="text-[10px] text-[#a6adc8]">"</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="4"><span>4</span><span class="text-[10px] text-[#a6adc8]">'</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="5"><span>5</span><span class="text-[10px] text-[#a6adc8]">(</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="6"><span>6</span><span class="text-[10px] text-[#a6adc8]">-</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="7"><span>7</span><span class="text-[10px] text-[#a6adc8]">è</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="8"><span>8</span><span class="text-[10px] text-[#a6adc8]">_</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="9"><span>9</span><span class="text-[10px] text-[#a6adc8]">ç</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex flex-col items-center justify-center text-xs font-bold" data-key="0"><span>0</span><span class="text-[10px] text-[#a6adc8]">à</span></div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex items-center justify-center text-sm font-bold" data-key=")">)</div>
+                    <div class="key-cap w-11 h-11 rounded-lg flex items-center justify-center text-sm font-bold" data-key="=">=</div>
+                </div>
+
+                <!-- Rangée 2 : AZERTYUIOP -->
+                <div class="flex gap-1.5 w-full justify-center">
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="a">A</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="z">Z</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="e">E</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="r">R</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="t">T</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="y">Y</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="u">U</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="i">I</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="o">O</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="p">P</div>
+                </div>
+
+                <!-- Rangée 3 : QSDFGHJKLM -->
+                <div class="flex gap-1.5 w-full justify-center">
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="q">Q</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="s">S</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="d">D</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="f">F</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="g">G</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="h">H</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="j">J</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="k">K</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="l">L</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="m">M</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="ù">Ù</div>
+                </div>
+
+                <!-- Rangée 4 : WXCVBN,;:! -->
+                <div class="flex gap-1.5 w-full justify-center">
+                    <div class="key-cap w-16 h-12 rounded-lg flex items-center justify-center text-xs font-bold text-[#a6adc8]" data-key="shift">MAJ ⇧</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="w">W</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="x">X</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="c">C</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="v">V</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="b">B</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="n">N</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key=",">,</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key=";">;</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key=":">:</div>
+                    <div class="key-cap w-12 h-12 rounded-lg flex items-center justify-center text-sm font-bold" data-key="!">!</div>
+                </div>
+
+                <!-- Rangée 5 : Barre d'espace -->
+                <div class="flex gap-1.5 w-full justify-center mt-0.5">
+                    <div class="key-cap w-72 sm:w-96 h-11 rounded-lg flex items-center justify-center text-xs font-bold tracking-widest text-[#a6adc8]" data-key=" ">ESPACE</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODALE DE FIN DE PARTIE (Bilan des performances) -->
+    <div id="result-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-[#1e1e2e] border border-[#45475a] rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl transform transition-all">
+            <div class="w-16 h-16 bg-[#a6e3a1]/20 text-[#a6e3a1] rounded-full flex items-center justify-center text-3xl mx-auto mb-4">
+                🏆
+            </div>
+            <h2 class="text-2xl font-bold text-white mb-1">Exercice terminé !</h2>
+            <p class="text-sm text-[#a6adc8] mb-6" id="modal-subtitle">Voici le bilan de ta session de dactylographie.</p>
+
+            <div class="grid grid-cols-3 gap-3 mb-6">
+                <div class="bg-[#181825] p-3 rounded-2xl border border-[#313244]">
+                    <div class="text-xs text-[#a6adc8]">Vitesse</div>
+                    <div class="text-xl font-bold text-[#89b4fa] mt-1"><span id="modal-wpm">0</span> <span class="text-xs">MPM</span></div>
+                </div>
+                <div class="bg-[#181825] p-3 rounded-2xl border border-[#313244]">
+                    <div class="text-xs text-[#a6adc8]">Réussite</div>
+                    <div class="text-xl font-bold text-[#a6e3a1] mt-1"><span id="modal-acc">100</span>%</div>
+                </div>
+                <div class="bg-[#181825] p-3 rounded-2xl border border-[#313244]">
+                    <div class="text-xs text-[#a6adc8]">Points</div>
+                    <div class="text-xl font-bold text-[#f9e2af] mt-1" id="modal-points">0</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="btn-next-text" class="flex-1 py-3 px-5 rounded-xl bg-[#89b4fa] hover:bg-[#74c7ec] text-[#11111b] font-bold text-sm transition-colors cursor-pointer">
+                    Rejouer ➔
+                </button>
+                <button id="btn-close-modal" class="py-3 px-5 rounded-xl bg-[#313244] hover:bg-[#45475a] text-[#cdd6f4] font-medium text-sm transition-colors cursor-pointer">
+                    Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="text-xs text-[#6c7086] text-center">
+        Astuce : Garde tes index sur les touches repères <strong class="text-[#a6adc8]">F</strong> et <strong class="text-[#a6adc8]">J</strong> pour taper sans regarder le clavier.
+    </footer>
+
+    <!-- LOGIQUE JAVASCRIPT DU JEU -->
+    <script>
+        /**
+         * BASE DE DONNÉES DES TEXTES LONGS (Mode Texte libre)
+         */
+        const TEXT_BANK = {
+            facile: [
+                "Le matin se lève doucement sur le petit village. Les oiseaux chantent dans les grands arbres du parc. Le boulanger ouvre sa boutique et prépare du pain chaud. Les habitants marchent tranquillement vers la place centrale pour commencer leur journée.",
+                "Mon chat aime dormir près de la fenêtre au soleil. Il regarde les feuilles bouger avec le vent léger. Parfois il saute sur le tapis bleu pour jouer avec une petite balle en laine. Le soir venu il revient se blottir sur le canapé.",
+                "Nous partons en promenade dans la forêt avec nos sacs à dos. Le sentier passe à côté d'une rivière claire et calme. Nous prenons le temps d'observer les fleurs sauvages et les écureuils. Cette sortie en pleine nature fait beaucoup de bien.",
+                "Apprendre à taper sur un clavier demande un peu de calme et de régularité. Il faut garder les mains bien posées sur les touches de base. Chaque mot tapé sans erreur renforce la mémoire des doigts. Avec le temps la vitesse augmente toute seule."
+            ],
+            moyen: [
+                "La pratique quotidienne de la dactylographie transforme peu à peu notre façon d'utiliser un ordinateur. Au début, il est tout à fait normal de chercher certaines lettres du regard et d'hésiter avant d'appuyer. Cependant, en gardant un rythme régulier et en privilégiant toujours la précision, les doigts finissent par mémoriser chaque position automatiquement.",
+                "L'océan s'étendait à perte de vue sous un ciel parsemé de nuages dorés. Les vagues venaient s'échouer doucement sur le sable fin, laissant derrière elles de petits coquillages brillants. Au loin, un voilier blanc glissait silencieusement vers l'horizon, porté par une brise marine rafraîchissante.",
+                "Créer un site web de A à Z est une aventure passionnante qui mêle logique et créativité. Le langage HTML construit la structure de la page, tandis que le CSS lui donne ses couleurs et son élégance. Enfin, le JavaScript apporte toute l'interactivité nécessaire pour réagir aux actions du joueur en temps réel.",
+                "Dans un atelier silencieux, l'horloger examinait avec soin les minuscules rouages d'une montre ancienne. Chaque pièce métallique devait être nettoyée, huilée puis replacée au millimètre près. Ce travail de patience demandait une concentration absolue, mais le tic-tac régulier final récompensait tous ses efforts."
+            ],
+            difficile: [
+                "Développer une application web moderne exige de la rigueur, une architecture claire et une attention constante portée à l'expérience utilisateur. Lorsqu'un joueur interagit avec une interface, chaque milliseconde compte : le retour visuel doit être immédiat, fluide et compréhensible sans effort superflu. C'est précisément cette harmonie entre esthétique et performance qui distingue un projet amateur d'une réalisation aboutie.",
+                "L'histoire de l'imprimerie et des claviers mécaniques révèle comment nos outils d'écriture ont façonné notre rapport au langage. Dès la fin du dix-neuvième siècle, la disposition des touches a été pensée pour éviter le blocage des tiges métalliques lors d'une frappe rapide. Aujourd'hui encore, malgré l'avènement des écrans tactiles, le clavier physique demeure l'instrument privilégié des écrivains et des programmeurs.",
+                "Au sommet de la montagne enneigée, le vent glacial balayait les crêtes rocheuses avec une intensité remarquable. Les alpinistes avançaient encordés, assurant chacun de leurs pas sur la glace scintillante tout en surveillant l'évolution des nuages à l'horizon. Malgré l'altitude et la fatigue accumulée, le panorama grandiose qui s'offrait à eux rendait l'ascension inoubliable.",
+                "L'entraînement méthodique à la frappe rapide repose sur un principe fondamental : ne jamais sacrifier l'exactitude au profit de la précipitation. Corriger une faute de frappe coûte en réalité beaucoup plus de temps que de ralentir légèrement sur un passage complexe. En maintenant une posture détendue et un regard fixé sur le texte modèle, on franchit aisément le cap des soixante-dix mots par minute."
+            ]
+        };
+
+        /**
+         * PETITES PHRASES RAPIDES À ENCHAÎNER (Mode Contre-la-montre)
+         */
+        const SHORT_PHRASES = {
+            facile: [
+                "Le soleil brille sur la mer bleue.",
+                "Le chat dort sur le tapis doux.",
+                "J'aime lire un bon livre le soir.",
+                "Les oiseaux chantent dans le jardin.",
+                "Un vent léger souffle dans les arbres.",
+                "Nous marchons vite sur le sentier.",
+                "La pluie tombe doucement sur le toit.",
+                "Le café chaud fume sur la table.",
+                "Elle écrit une lettre à son amie.",
+                "Le train arrive à l'heure en gare.",
+                "Regarde les étoiles dans le ciel noir.",
+                "Il joue de la guitare avec passion.",
+                "La pomme rouge est très sucrée.",
+                "Mon chien court après la balle jaune.",
+                "La musique calme l'esprit fatigué."
+            ],
+            moyen: [
+                "Chaque erreur est une occasion d'apprendre.",
+                "La patience et la régularité mènent au succès.",
+                "Le clavier mécanique claque sous ses doigts agiles.",
+                "Un voyage de mille lieues commence par un pas.",
+                "Les nuages dorés glissent vers l'horizon lointain.",
+                "Coder un jeu demande logique et créativité.",
+                "La précision compte toujours plus que la vitesse.",
+                "Le voilier blanc fend les vagues avec élégance.",
+                "L'horloger répare les rouages avec minutie.",
+                "Une brise fraîche annonce l'arrivée de l'automne.",
+                " Garde tes yeux fixés sur le texte à recopier.",
+                "La mémoire musculaire se forge jour après jour.",
+                "Le silence de la bibliothèque favorise la lecture."
+            ],
+            difficile: [
+                "L'architecture logicielle exige rigueur et clarté.",
+                "La synchronisation parfaite optimise chaque milliseconde.",
+                "Les alpinistes gravissent la crête glacée encordés.",
+                "L'imprimerie a révolutionné la diffusion du savoir.",
+                "Ne sacrifie jamais l'exactitude à la précipitation.",
+                "Le panorama grandiose récompensait leur ascension.",
+                "L'algorithme trie les données avec une efficacité redoutable.",
+                "La typographie moderne allie lisibilité et esthétique.",
+                "Maîtriser ses dix doigts libère toute sa créativité.",
+                "L'expérience utilisateur repose sur des retours immédiats."
+            ]
+        };
+
+        // Multiplicateur de points selon le niveau choisi
+        const DIFFICULTY_MULTIPLIER = {
+            facile: 1,
+            moyen: 1.5,
+            difficile: 2.2
+        };
+
+        // --- VARIABLES D'ÉTAT DU JEU ---
+        let gameMode = 'classic';    // 'classic' (texte libre) ou 'timed' (contre-la-montre)
+        let timedDuration = 30;      // Durée choisie en secondes (10, 20, 30, 60, 120)
+        let remainingSeconds = 30;   // Temps restant en mode contre-la-montre
+        let phrasesCompleted = 0;    // Nombre de petites phrases validées en contre-la-montre
+        let totalValidChars = 0;     // Total cumulé de caractères validés sur toute la session
+
+        let currentLevel = 'facile';
+        let isNoPunctuation = false; // État du mode "Sans ponctuation"
+        let rawTargetText = '';      // Texte original complet avant filtrage
+        let rawNextText = '';        // Prochaine phrase brute en attente (contre-la-montre)
+        let targetText = '';         // Texte effectivement affiché et à recopier
+        let currentIndex = 0;        // Position actuelle du curseur dans le texte courant
+        let totalKeystrokes = 0;     // Nombre total de frappes effectuées
+        let correctKeystrokes = 0;   // Nombre de frappes exactes du premier coup
+        let errorsCount = 0;         // Nombre total d'erreurs commises
+        let startTime = null;        // Horodatage du début de la partie
+        let timerInterval = null;    // Référence du chronomètre
+        let isGameActive = false;
+        let isGameFinished = false;
+        let lastTextIndex = -1;      // Évite de retomber deux fois de suite sur le même texte
+
+        // --- RÉFÉRENCES AUX ÉLÉMENTS DU DOM (HTML) ---
+        const textDisplay = document.getElementById('text-display');
+        const statWpm = document.getElementById('stat-wpm');
+        const statAccuracy = document.getElementById('stat-accuracy');
+        const statPoints = document.getElementById('stat-points');
+        const statTime = document.getElementById('stat-time');
+        const statTimeLabel = document.getElementById('stat-time-label');
+        const statTimeContainer = document.getElementById('stat-time-container');
+        const progressBar = document.getElementById('progress-bar');
+        const charCounter = document.getElementById('char-counter');
+        const statusHint = document.getElementById('status-hint');
+        const resultModal = document.getElementById('result-modal');
+        const mobileInput = document.getElementById('mobile-input');
+        const toggleHintsCheckbox = document.getElementById('toggle-hints');
+        const btnNoPunct = document.getElementById('btn-no-punct');
+        const punctIndicator = document.getElementById('punct-indicator');
+        const durationControls = document.getElementById('duration-controls');
+        const streakBadge = document.getElementById('streak-badge');
+        const phrasesCompletedEl = document.getElementById('phrases-completed');
+        const nextPhrasePreview = document.getElementById('next-phrase-preview');
+        const nextPhraseText = document.getElementById('next-phrase-text');
+
+        /**
+         * Nettoie un texte si le mode "Sans ponctuation" est activé
+         */
+        function formatTextForMode(text) {
+            if (!isNoPunctuation) {
+                return text;
+            }
+            return text
+                .replace(/['’\-]/g, ' ')
+                .replace(/[.,;:!?«»"()[\]{}…]/g, '')
+                .toLowerCase()
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        /**
+         * Tire au sort un texte différent du précédent dans la banque appropriée
+         */
+        function pickRandomText(bankArray, excludeText = '') {
+            let candidate;
+            let attempts = 0;
+            do {
+                const idx = Math.floor(Math.random() * bankArray.length);
+                candidate = bankArray[idx];
+                attempts++;
+            } while (candidate === excludeText && bankArray.length > 1 && attempts < 10);
+            return candidate;
+        }
+
+        /**
+         * Initialise ou réinitialise une nouvelle partie
+         * @param {boolean} keepSameText - Si vrai, conserve le texte brut actuel (utile lors du basculement de ponctuation)
+         */
+        function initGame(keepSameText = false) {
+            // Arrêt du chronomètre précédent s'il tourne encore
+            clearInterval(timerInterval);
+            timerInterval = null;
+
+            // Réinitialisation des compteurs
+            currentIndex = 0;
+            totalKeystrokes = 0;
+            correctKeystrokes = 0;
+            errorsCount = 0;
+            phrasesCompleted = 0;
+            totalValidChars = 0;
+            startTime = null;
+            isGameActive = false;
+            isGameFinished = false;
+            remainingSeconds = timedDuration;
+
+            // Adaptation de l'affichage selon le mode (Texte libre vs Contre-la-montre)
+            if (gameMode === 'timed') {
+                durationControls.classList.remove('hidden');
+                durationControls.classList.add('flex');
+                streakBadge.classList.remove('hidden');
+                streakBadge.classList.add('flex');
+                nextPhrasePreview.classList.remove('hidden');
+                phrasesCompletedEl.textContent = '0';
+                statTimeLabel.textContent = 'Temps restant';
+                statTime.textContent = timedDuration;
+                statTimeContainer.classList.remove('text-[#f38ba8]', 'animate-pulse');
+                statTimeContainer.classList.add('text-[#cba6f7]');
+            } else {
+                durationControls.classList.add('hidden');
+                durationControls.classList.remove('flex');
+                streakBadge.classList.add('hidden');
+                streakBadge.classList.remove('flex');
+                nextPhrasePreview.classList.add('hidden');
+                statTimeLabel.textContent = 'Chrono';
+                statTime.textContent = '0';
+                statTimeContainer.classList.remove('text-[#f38ba8]', 'animate-pulse');
+                statTimeContainer.classList.add('text-[#cba6f7]');
+            }
+
+            // Sélection des textes selon le mode
+            if (gameMode === 'timed') {
+                const phrases = SHORT_PHRASES[currentLevel];
+                if (!keepSameText || !rawTargetText || !phrases.includes(rawTargetText)) {
+                    rawTargetText = pickRandomText(phrases);
+                }
+                if (!keepSameText || !rawNextText || !phrases.includes(rawNextText)) {
+                    rawNextText = pickRandomText(phrases, rawTargetText);
+                }
+                nextPhraseText.textContent = formatTextForMode(rawNextText);
+            } else {
+                const texts = TEXT_BANK[currentLevel];
+                if (!keepSameText || !rawTargetText || !texts.includes(rawTargetText)) {
+                    rawTargetText = pickRandomText(texts, rawTargetText);
+                }
+            }
+
+            // Application ou non du filtre sans ponctuation (avec sécurité si chaîne vide)
+            targetText = formatTextForMode(rawTargetText) || rawTargetText;
+            renderTargetText();
+
+            // Réinitialisation de l'interface visuelle
+            statWpm.textContent = '0';
+            statAccuracy.textContent = '100';
+            statPoints.textContent = '0';
+            progressBar.style.width = gameMode === 'timed' ? '100%' : '0%';
+            charCounter.textContent = gameMode === 'timed'
+                ? `Phrase 1 • 0 / ${targetText.length} caractères`
+                : `0 / ${targetText.length} caractères`;
+            statusHint.textContent = gameMode === 'timed'
+                ? `Tapez un maximum de phrases en ${timedDuration}s ! Le compte à rebours démarre à la 1re lettre...`
+                : 'Commencez à taper sur votre clavier pour démarrer le chronomètre...';
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+            mobileInput.value = '';
+
+            updateKeyboardHint();
+        }
+
+        /**
+         * Passe immédiatement à la petite phrase suivante en mode Contre-la-montre
+         */
+        function advanceToNextTimedPhrase() {
+            phrasesCompleted++;
+            phrasesCompletedEl.textContent = phrasesCompleted;
+
+            // Animation visuelle rapide sur le badge de série
+            streakBadge.classList.add('scale-110', 'bg-[#a6e3a1]/25', 'text-[#a6e3a1]');
+            setTimeout(() => {
+                streakBadge.classList.remove('scale-110', 'bg-[#a6e3a1]/25', 'text-[#a6e3a1]');
+            }, 220);
+
+            const phrases = SHORT_PHRASES[currentLevel];
+            rawTargetText = rawNextText;
+            rawNextText = pickRandomText(phrases, rawTargetText);
+
+            targetText = formatTextForMode(rawTargetText);
+            nextPhraseText.textContent = formatTextForMode(rawNextText);
+            currentIndex = 0;
+
+            renderTargetText();
+            charCounter.textContent = `Phrase ${phrasesCompleted + 1} • 0 / ${targetText.length} caractères`;
+            updateKeyboardHint();
+        }
+
+        /**
+         * Découpe le texte cible en <span> individuels pour pouvoir colorer chaque lettre
+         */
+        function renderTargetText() {
+            textDisplay.innerHTML = '';
+            targetText.split('').forEach((char, index) => {
+                const span = document.createElement('span');
+                span.textContent = char === ' ' ? '\u00A0' : char;
+                span.className = 'px-[1px] transition-colors duration-75 text-[#6c7086]';
+                if (index === 0) {
+                    span.classList.add('char-current');
+                }
+                textDisplay.appendChild(span);
+            });
+        }
+
+        /**
+         * Démarre le chronomètre ou le compte à rebours dès la première touche pressée
+         */
+        function startTimer() {
+            if (isGameActive) return;
+            isGameActive = true;
+            startTime = Date.now();
+            statusHint.textContent = gameMode === 'timed'
+                ? 'Enchaînez les phrases sans vous arrêter !'
+                : 'En cours... Gardez un rythme régulier !';
+
+            timerInterval = setInterval(() => {
+                updateStats();
+            }, 100);
+        }
+
+        /**
+         * Calcule et met à jour les MPM, le taux de réussite, le temps et les points
+         */
+        function updateStats() {
+            if (!startTime) return;
+
+            const elapsedMs = Date.now() - startTime;
+            const elapsedSeconds = Math.max(0.1, elapsedMs / 1000);
+            const elapsedMinutes = elapsedMs / 60000;
+
+            if (gameMode === 'timed') {
+                const left = Math.max(0, Math.ceil(timedDuration - elapsedSeconds));
+                remainingSeconds = left;
+                statTime.textContent = left;
+
+                // Barre de temps décroissante
+                const timePercent = Math.max(0, ((timedDuration - elapsedSeconds) / timedDuration) * 100);
+                progressBar.style.width = `${timePercent}%`;
+
+                // Alerte visuelle dans les 5 dernières secondes
+                if (left <= 5 && left > 0) {
+                    statTimeContainer.classList.remove('text-[#cba6f7]');
+                    statTimeContainer.classList.add('text-[#f38ba8]', 'animate-pulse');
+                }
+
+                // Fin du temps imparti !
+                if (elapsedSeconds >= timedDuration && !isGameFinished) {
+                    statTime.textContent = '0';
+                    progressBar.style.width = '0%';
+                    finishGame();
+                    return;
+                }
+            } else {
+                statTime.textContent = Math.floor(elapsedSeconds);
+            }
+
+            // Formule standard internationale : 1 mot = 5 caractères validés cumulés
+            const wordsTyped = totalValidChars / 5;
+            const wpm = elapsedMinutes > 0 ? Math.round(wordsTyped / elapsedMinutes) : 0;
+            statWpm.textContent = wpm;
+
+            // Taux de réussite (Précision)
+            const accuracy = totalKeystrokes > 0
+                ? Math.max(0, Math.round((correctKeystrokes / totalKeystrokes) * 100))
+                : 100;
+            statAccuracy.textContent = accuracy;
+
+            // Calcul des points :
+            // En mode contre-la-montre, chaque phrase réussie rapporte un gros bonus progressif (+150 pts * série)
+            const multiplier = DIFFICULTY_MULTIPLIER[currentLevel];
+            const phraseBonus = gameMode === 'timed' ? (phrasesCompleted * 150 + (phrasesCompleted * (phrasesCompleted + 1) * 15)) : 0;
+            const rawPoints = (correctKeystrokes * 10 + wpm * 5 + phraseBonus) * (accuracy / 100) * multiplier;
+            const points = Math.round(rawPoints);
+            statPoints.textContent = points;
+
+            return { wpm, accuracy, points, elapsedSeconds: Math.round(elapsedSeconds) };
+        }
+
+        /**
+         * Mappe les caractères accentués ou spéciaux AZERTY vers la touche physique correspondante du clavier virtuel
+         */
+        function mapCharToVirtualKey(char) {
+            const lower = char.toLowerCase();
+            const azertyMap = {
+                'é': '2',
+                '"': '3',
+                "'": '4',
+                '’': '4',
+                '(': '5',
+                '-': '6',
+                'è': '7',
+                '_': '8',
+                'ç': '9',
+                'à': '0',
+                '.': ';',
+                '/': ':',
+                '§': '!',
+                'ê': 'e',
+                'ë': 'e',
+                'â': 'a',
+                'î': 'i',
+                'ï': 'i',
+                'ô': 'o',
+                'û': 'u',
+                'ü': 'u'
+            };
+            return azertyMap[lower] || lower;
+        }
+
+        /**
+         * Met en valeur la prochaine touche à taper sur le clavier virtuel
+         */
+        function updateKeyboardHint() {
+            // Retire l'ancien indice visuel
+            document.querySelectorAll('.key-hint').forEach(el => el.classList.remove('key-hint'));
+
+            if (!toggleHintsCheckbox.checked || isGameFinished || currentIndex >= targetText.length) {
+                return;
+            }
+
+            const expectedChar = targetText[currentIndex];
+            const virtualKeyChar = mapCharToVirtualKey(expectedChar);
+            const keyElement = document.querySelector(`.key-cap[data-key="${CSS.escape(virtualKeyChar)}"]`);
+
+            if (keyElement) {
+                keyElement.classList.add('key-hint');
+            }
+
+            // Si la lettre attendue est en majuscule, on indique aussi la touche MAJ
+            if (expectedChar !== expectedChar.toLowerCase() && expectedChar === expectedChar.toUpperCase()) {
+                const shiftKey = document.querySelector('.key-cap[data-key="shift"]');
+                if (shiftKey) shiftKey.classList.add('key-hint');
+            }
+        }
+
+        /**
+         * Allume temporairement une touche du clavier virtuel lors d'une frappe
+         */
+        function highlightVirtualKey(keyChar, isError = false) {
+            const mappedKey = mapCharToVirtualKey(keyChar);
+            const keyElement = document.querySelector(`.key-cap[data-key="${CSS.escape(mappedKey)}"]`);
+
+            if (keyElement) {
+                const activeClass = isError ? 'key-error' : 'key-active';
+                keyElement.classList.add(activeClass);
+                setTimeout(() => {
+                    keyElement.classList.remove('key-active', 'key-error');
+                }, 140);
+            }
+        }
+
+        /**
+         * Traite chaque caractère saisi par le joueur
+         */
+        function handleCharacterInput(typedChar) {
+            if (isGameFinished) return;
+
+            // Démarre le chrono à la première frappe valide
+            if (!isGameActive) {
+                startTimer();
+            }
+
+            const spans = textDisplay.querySelectorAll('span');
+            const expectedChar = targetText[currentIndex];
+            totalKeystrokes++;
+
+            if (typedChar === expectedChar) {
+                // Bonne lettre !
+                correctKeystrokes++;
+                totalValidChars++;
+                highlightVirtualKey(typedChar, false);
+
+                spans[currentIndex].classList.remove('char-current', 'text-[#6c7086]', 'text-[#f38ba8]', 'bg-[#f38ba8]/20');
+                spans[currentIndex].classList.add('text-[#a6e3a1]');
+
+                currentIndex++;
+
+                if (gameMode === 'timed') {
+                    charCounter.textContent = `Phrase ${phrasesCompleted + 1} • ${currentIndex} / ${targetText.length} caractères`;
+                    // Si la petite phrase est terminée, on passe directement à la suivante !
+                    if (currentIndex >= targetText.length) {
+                        advanceToNextTimedPhrase();
+                    } else {
+                        spans[currentIndex].classList.add('char-current');
+                        updateKeyboardHint();
+                    }
+                } else {
+                    // Mode Texte libre : mise à jour de la barre de progression
+                    const progressPercent = Math.round((currentIndex / targetText.length) * 100);
+                    progressBar.style.width = `${progressPercent}%`;
+                    charCounter.textContent = `${currentIndex} / ${targetText.length} caractères`;
+
+                    if (currentIndex >= targetText.length) {
+                        finishGame();
+                    } else {
+                        spans[currentIndex].classList.add('char-current');
+                        updateKeyboardHint();
+                    }
+                }
+            } else {
+                // Mauvaise lettre : on signale l'erreur sur le caractère courant et le clavier
+                errorsCount++;
+                highlightVirtualKey(typedChar, true);
+                spans[currentIndex].classList.remove('text-[#6c7086]');
+                spans[currentIndex].classList.add('text-[#f38ba8]', 'bg-[#f38ba8]/20');
+            }
+
+            updateStats();
+        }
+
+        /**
+         * Termine la partie et affiche la fenêtre récapitulative
+         */
+        function finishGame() {
+            if (isGameFinished) return;
+            isGameFinished = true;
+            isGameActive = false;
+            clearInterval(timerInterval);
+
+            const finalStats = updateStats() || {
+                wpm: Number(statWpm.textContent),
+                accuracy: Number(statAccuracy.textContent),
+                points: Number(statPoints.textContent),
+                elapsedSeconds: timedDuration
+            };
+            updateKeyboardHint();
+
+            document.getElementById('modal-wpm').textContent = finalStats.wpm;
+            document.getElementById('modal-acc').textContent = finalStats.accuracy;
+            document.getElementById('modal-points').textContent = finalStats.points;
+
+            const modeLabel = isNoPunctuation ? ' • sans ponctuation' : '';
+            if (gameMode === 'timed') {
+                statusHint.textContent = `Temps écoulé ! ${phrasesCompleted} phrase(s) validée(s).`;
+                document.getElementById('modal-subtitle').textContent =
+                    `Contre-la-montre (${timedDuration}s, niveau ${currentLevel}${modeLabel}) : ${phrasesCompleted} phrase(s) réussie(s) et ${errorsCount} erreur(s).`;
+            } else {
+                statusHint.textContent = 'Bravo ! Texte complété avec succès.';
+                document.getElementById('modal-subtitle').textContent =
+                    `Niveau ${currentLevel}${modeLabel} terminé en ${finalStats.elapsedSeconds} secondes avec ${errorsCount} erreur(s).`;
+            }
+
+            resultModal.classList.remove('hidden');
+            resultModal.classList.add('flex');
+        }
+
+        // --- ÉCOUTEURS D'ÉVÉNEMENTS ---
+
+        // 1. Écoute du clavier physique sur ordinateur
+        window.addEventListener('keydown', (event) => {
+            // Ignorer si la modale de fin est ouverte (sauf Entrée pour relancer)
+            if (isGameFinished) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    initGame(false);
+                }
+                return;
+            }
+
+            // Sur mobile, les claviers virtuels renvoient souvent 'Unidentified' ou 'Process' : on laisse l'événement 'input' gérer
+            if (event.key === 'Unidentified' || event.key === 'Process' || event.isComposing) {
+                return;
+            }
+
+            // Gestion visuelle de la touche Shift
+            if (event.key === 'Shift') {
+                const shiftKey = document.querySelector('.key-cap[data-key="shift"]');
+                if (shiftKey) shiftKey.classList.add('key-active');
+                return;
+            }
+
+            // Ignorer les touches de contrôle (Ctrl, Alt, Tab, Escape, flèches, etc.)
+            if (event.ctrlKey || event.altKey || event.metaKey) return;
+
+            // Empêcher le défilement de la page avec la barre d'espace
+            if (event.key === ' ') {
+                event.preventDefault();
+            }
+
+            // Ne traiter que les caractères imprimables d'une longueur de 1 (lettres, chiffres, espaces, ponctuation)
+            if (event.key.length === 1) {
+                // Marque que l'événement a déjà été traité par keydown pour éviter tout doublon avec 'input'
+                mobileInput.dataset.handledByKeydown = 'true';
+                mobileInput.value = '';
+                handleCharacterInput(event.key);
+            }
+        });
+
+        // 2. Relâchement de la touche Shift
+        window.addEventListener('keyup', (event) => {
+            if (event.key === 'Shift') {
+                const shiftKey = document.querySelector('.key-cap[data-key="shift"]');
+                if (shiftKey) shiftKey.classList.remove('key-active');
+            }
+        });
+
+        // 3. Support tactile / mobile via le champ invisible superposé au texte
+        mobileInput.addEventListener('input', (event) => {
+            if (mobileInput.dataset.handledByKeydown === 'true') {
+                mobileInput.dataset.handledByKeydown = 'false';
+                event.target.value = '';
+                return;
+            }
+            const val = event.target.value;
+            if (val.length > 0) {
+                // Parcourt tous les caractères ajoutés (utile si le clavier mobile envoie un mot ou un espace d'un bloc)
+                for (const char of val) {
+                    handleCharacterInput(char);
+                }
+                event.target.value = '';
+            }
+        });
+
+        // Bouton mobile pour masquer/afficher le clavier visuel (pratique quand le clavier du téléphone est ouvert)
+        const btnToggleKb = document.getElementById('btn-toggle-kb');
+        const virtualKeyboard = document.getElementById('virtual-keyboard');
+        if (btnToggleKb && virtualKeyboard) {
+            btnToggleKb.addEventListener('click', () => {
+                const isHidden = virtualKeyboard.classList.toggle('hidden');
+                btnToggleKb.textContent = isHidden ? 'Afficher' : 'Masquer';
+            });
+        }
+
+        // 4. Clic sur les touches du clavier virtuel (permet aussi de jouer à la souris/tactile)
+        document.querySelectorAll('.key-cap').forEach(keyEl => {
+            keyEl.addEventListener('click', () => {
+                const keyVal = keyEl.getAttribute('data-key');
+                if (keyVal && keyVal !== 'shift') {
+                    handleCharacterInput(keyVal);
+                }
+            });
+        });
+
+        // 5. Changement de niveau de difficulté
+        document.querySelectorAll('.diff-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                // Retire le focus du bouton pour éviter que la barre Espace ne le déclenche à nouveau
+                btn.blur();
+
+                // Mise à jour visuelle des boutons
+                document.querySelectorAll('.diff-btn').forEach(b => {
+                    b.classList.remove('bg-[#89b4fa]', 'text-[#11111b]', 'shadow-md');
+                    b.classList.add('bg-[#313244]', 'text-[#cdd6f4]');
+                });
+                btn.classList.remove('bg-[#313244]', 'text-[#cdd6f4]');
+                btn.classList.add('bg-[#89b4fa]', 'text-[#11111b]', 'shadow-md');
+
+                currentLevel = btn.getAttribute('data-level');
+                lastTextIndex = -1;
+                rawTargetText = '';
+                initGame(false);
+            });
+        });
+
+        // 5b. Changement de mode de jeu (Texte libre vs Contre-la-montre)
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                btn.blur();
+                document.querySelectorAll('.mode-btn').forEach(b => {
+                    b.classList.remove('bg-[#89b4fa]', 'text-[#11111b]', 'shadow');
+                    b.classList.add('text-[#a6adc8]');
+                });
+                btn.classList.remove('text-[#a6adc8]');
+                btn.classList.add('bg-[#89b4fa]', 'text-[#11111b]', 'shadow');
+
+                gameMode = btn.getAttribute('data-mode');
+                rawTargetText = '';
+                initGame(false);
+            });
+        });
+
+        // 5c. Sélection de la durée en mode Contre-la-montre (10s, 20s, 30s, 1m, 2m)
+        document.querySelectorAll('.dur-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                btn.blur();
+                document.querySelectorAll('.dur-btn').forEach(b => {
+                    b.classList.remove('bg-[#cba6f7]', 'text-[#11111b]', 'shadow-md');
+                    b.classList.add('bg-[#313244]', 'text-[#cdd6f4]');
+                });
+                btn.classList.remove('bg-[#313244]', 'text-[#cdd6f4]');
+                btn.classList.add('bg-[#cba6f7]', 'text-[#11111b]', 'shadow-md');
+
+                timedDuration = Number(btn.getAttribute('data-duration'));
+                initGame(false);
+            });
+        });
+
+        // 6. Boutons d'action (Mode sans ponctuation, Nouveau texte, Texte suivant, Fermer modale, Aide visuelle)
+        btnNoPunct.addEventListener('click', () => {
+            // Retire le focus du bouton pour que la barre Espace serve uniquement à taper dans le jeu
+            btnNoPunct.blur();
+
+            isNoPunctuation = !isNoPunctuation;
+            btnNoPunct.setAttribute('aria-pressed', isNoPunctuation);
+
+            // Mise à jour visuelle du bouton bascule
+            if (isNoPunctuation) {
+                btnNoPunct.classList.remove('bg-[#313244]', 'text-[#cdd6f4]', 'border-[#45475a]');
+                btnNoPunct.classList.add('bg-[#f9e2af]/20', 'text-[#f9e2af]', 'border-[#f9e2af]/50');
+                punctIndicator.classList.remove('bg-[#6c7086]');
+                punctIndicator.classList.add('bg-[#f9e2af]');
+            } else {
+                btnNoPunct.classList.remove('bg-[#f9e2af]/20', 'text-[#f9e2af]', 'border-[#f9e2af]/50');
+                btnNoPunct.classList.add('bg-[#313244]', 'text-[#cdd6f4]', 'border-[#45475a]');
+                punctIndicator.classList.remove('bg-[#f9e2af]');
+                punctIndicator.classList.add('bg-[#6c7086]');
+            }
+
+            // Relance proprement l'exercice en appliquant le filtre sur le texte en cours
+            initGame(true);
+        });
+
+        const btnRestart = document.getElementById('btn-restart');
+        btnRestart.addEventListener('click', () => {
+            btnRestart.blur();
+            initGame(false);
+        });
+        document.getElementById('btn-next-text').addEventListener('click', () => initGame(false));
+        document.getElementById('btn-close-modal').addEventListener('click', () => {
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+        });
+        toggleHintsCheckbox.addEventListener('change', () => {
+            toggleHintsCheckbox.blur();
+            updateKeyboardHint();
+        });
+
+        // Lancement initial au chargement de la page
+        window.addEventListener('DOMContentLoaded', () => initGame(false));
+    </script>
+</body>
+</html>
